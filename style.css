@@ -309,3 +309,50 @@ ul.alert {
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+.viewer-page {
+    max-width: 42rem;
+}
+
+.reveal-warning {
+    background: var(--expired-bg);
+    color: var(--expired-text);
+}
+
+.revealed-note,
+.download-box {
+    margin: 1rem 0;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--background);
+    overflow-wrap: anywhere;
+}
+
+.attachment-badge {
+    width: fit-content;
+    max-width: 100%;
+    padding: 0.2rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    overflow-wrap: anywhere;
+}
+
+.download-box .attachment-badge {
+    margin-top: 0;
+}
+
+.viewer-back {
+    margin-top: 1.25rem;
+}
+
+.drop-form input[type="file"]::file-selector-button {
+    margin-inline-end: 0.65rem;
+    padding: 0.35rem 0.6rem;
+    border: 1px solid var(--accent);
+    border-radius: 0.35rem;
+    background: var(--accent);
+    color: var(--on-accent);
+    font: inherit;
+    cursor: pointer;
+}

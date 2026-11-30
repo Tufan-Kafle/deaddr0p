@@ -1,6 +1,7 @@
 <?php
 
 require __DIR__ . '/config.php';
+require __DIR__ . '/attachment_helpers.php';
 requireLogin();
 
 $userId = (int) $_SESSION['user_id'];
@@ -28,16 +29,16 @@ if ($method === 'GET') {
     $deliveredTo = $createdDrop['recipient'] ?? null;
 
     try {
-        mysqli_query($conn, "
-            UPDATE notes SET status = 'expired', content = ''
-            WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at <= NOW()
-        ");
+        sweepExpiredDrops($conn);
     } catch (mysqli_sql_exception $error) {
         error_log('DeadDrop expiration sweep failed.');
         $errors[] = 'The expiration sweep is unavailable right now.';
     }
 } elseif ($method === 'POST') {
-    if (!verifyCsrf($_POST['csrf_token'] ?? null)) {
+    if (exceedsPostLimit()) {
+        http_response_code(413);
+        $errors[] = 'The upload exceeded the server request limit. Attachments must be 2 MB or smaller.';
+    } elseif (!verifyCsrf($_POST['csrf_token'] ?? null)) {
         http_response_code(403);
         $errors[] = 'Your form expired. Please try again.';
     } else {
@@ -64,10 +65,20 @@ if ($method === 'GET') {
             $expiration = $postedExpiration;
         }
 
+        $attachment = null;
+        if (array_key_exists('attachment', $_FILES)) {
+            try {
+                $attachment = validateAttachment($_FILES['attachment']);
+            } catch (InvalidArgumentException $error) {
+                $errors[] = $error->getMessage();
+            }
+        }
+
         if (!$errors) {
             $recipientId = null;
             $resolvedUsername = '';
             $transactionStarted = false;
+            $movedName = null;
 
             try {
                 if ($recipientUsername !== '') {
@@ -87,8 +98,6 @@ if ($method === 'GET') {
                     $rawToken = bin2hex(random_bytes(32));
                     $tokenHash = hash('sha256', $rawToken);
                     $details = $recipientId === null ? 'Link drop created.' : 'Inbox drop created.';
-                    $ipAddress = $_SERVER['REMOTE_ADDR'] ?? '';
-
                     mysqli_begin_transaction($conn);
                     $transactionStarted = true;
 
@@ -102,14 +111,26 @@ if ($method === 'GET') {
                     $noteId = mysqli_insert_id($conn);
                     mysqli_stmt_close($stmt);
 
-                    $stmt = mysqli_prepare($conn, "
-                        INSERT INTO access_logs (note_id, actor_user_id, event_type, details, ip_address)
-                        VALUES (?, ?, 'CREATED', ?, ?)
-                    ");
-                    mysqli_stmt_bind_param($stmt, 'iiss', $noteId, $userId, $details, $ipAddress);
-                    mysqli_stmt_execute($stmt);
-                    mysqli_stmt_close($stmt);
+                    if ($attachment !== null) {
+                        $directory = realpath(__DIR__ . '/uploads');
+                        $destination = $directory . DIRECTORY_SEPARATOR . $attachment['stored_name'];
+                        if ($directory === false || file_exists($destination) || is_link($destination)
+                            || !@move_uploaded_file($attachment['tmp_path'], $destination)
+                        ) {
+                            throw new RuntimeException('Unable to store attachment.');
+                        }
+                        $movedName = $attachment['stored_name'];
+                        $stmt = mysqli_prepare($conn, '
+                            INSERT INTO attachments (note_id, original_name, stored_name, mime_type, file_size)
+                            VALUES (?, ?, ?, ?, ?)
+                        ');
+                        mysqli_stmt_bind_param($stmt, 'isssi', $noteId, $attachment['original_name'],
+                            $movedName, $attachment['mime_type'], $attachment['file_size']);
+                        mysqli_stmt_execute($stmt);
+                        mysqli_stmt_close($stmt);
+                    }
 
+                    logDropEvent($conn, $noteId, $userId, 'CREATED', $details);
                     mysqli_commit($conn);
 
                     $_SESSION['created_drop'] = $recipientId === null
@@ -118,10 +139,13 @@ if ($method === 'GET') {
                     header('Location: dashboard.php', true, 303);
                     exit;
                 }
-            } catch (mysqli_sql_exception $error) {
+            } catch (RuntimeException $error) {
                 if ($transactionStarted) {
                     try {
                         mysqli_rollback($conn);
+                        if ($movedName !== null) {
+                            removeAttachmentFile($movedName);
+                        }
                     } catch (mysqli_sql_exception $rollbackError) {
                         error_log('DeadDrop creation rollback failed.');
                     }
@@ -135,9 +159,10 @@ if ($method === 'GET') {
 
 try {
     $stmt = mysqli_prepare($conn, '
-        SELECT n.title, n.status, u.username, n.expires_at, n.created_at
+        SELECT n.title, n.status, u.username, n.expires_at, n.created_at, a.original_name, a.file_size
         FROM notes n
         LEFT JOIN users u ON n.recipient_id = u.id
+        LEFT JOIN attachments a ON a.note_id = n.id
         WHERE n.sender_id = ?
         ORDER BY n.created_at DESC, n.id DESC
     ');
@@ -148,19 +173,23 @@ try {
     $recipient = null;
     $expiresAt = null;
     $createdAt = '';
-    mysqli_stmt_bind_result($stmt, $dropTitle, $status, $recipient, $expiresAt, $createdAt);
+    $attachmentName = null;
+    $attachmentSize = null;
+    mysqli_stmt_bind_result($stmt, $dropTitle, $status, $recipient, $expiresAt, $createdAt, $attachmentName, $attachmentSize);
     while (mysqli_stmt_fetch($stmt)) {
         $sentDrops[] = [
             'title' => $dropTitle, 'status' => $status, 'recipient' => $recipient,
             'expires_at' => $expiresAt, 'created_at' => $createdAt,
+            'attachment_name' => $attachmentName, 'attachment_size' => $attachmentSize,
         ];
     }
     mysqli_stmt_close($stmt);
 
     $stmt = mysqli_prepare($conn, '
-        SELECT n.id, n.title, n.status, u.username, n.expires_at, n.created_at
+        SELECT n.id, n.title, n.status, u.username, n.expires_at, n.created_at, a.original_name, a.file_size
         FROM notes n
         INNER JOIN users u ON n.sender_id = u.id
+        LEFT JOIN attachments a ON a.note_id = n.id
         WHERE n.recipient_id = ?
         ORDER BY n.created_at DESC, n.id DESC
     ');
@@ -172,11 +201,14 @@ try {
     $sender = '';
     $expiresAt = null;
     $createdAt = '';
-    mysqli_stmt_bind_result($stmt, $noteId, $dropTitle, $status, $sender, $expiresAt, $createdAt);
+    $attachmentName = null;
+    $attachmentSize = null;
+    mysqli_stmt_bind_result($stmt, $noteId, $dropTitle, $status, $sender, $expiresAt, $createdAt, $attachmentName, $attachmentSize);
     while (mysqli_stmt_fetch($stmt)) {
         $receivedDrops[] = [
             'id' => $noteId, 'title' => $dropTitle, 'status' => $status, 'sender' => $sender,
             'expires_at' => $expiresAt, 'created_at' => $createdAt,
+            'attachment_name' => $attachmentName, 'attachment_size' => $attachmentSize,
         ];
     }
     mysqli_stmt_close($stmt);
@@ -232,7 +264,7 @@ try {
                     <?php endforeach; ?>
                 </ul>
             <?php endif; ?>
-            <form method="post" action="dashboard.php" class="drop-form">
+            <form method="post" action="dashboard.php" enctype="multipart/form-data" class="drop-form">
                 <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
                 <label for="title">Title</label>
                 <input id="title" name="title" maxlength="120" value="<?= e($title) ?>" required>
@@ -254,6 +286,10 @@ try {
                         </select>
                     </div>
                 </div>
+                <label for="attachment">Attachment (optional)</label>
+                <input type="file" id="attachment" name="attachment" accept=".txt,.pdf,.png,.jpg,.jpeg"
+                       aria-describedby="attachment-help">
+                <small id="attachment-help">TXT, PDF, PNG, JPG, or JPEG. Maximum 2 MB.</small>
                 <button type="submit">Create Drop</button>
             </form>
         </section>
@@ -271,6 +307,9 @@ try {
                             <span class="status-pill status-<?= e($drop['status']) ?>"><?= e($drop['status']) ?></span>
                         </div>
                         <p><?= e($drop['recipient'] === null ? 'Share Link' : 'Inbox: @' . $drop['recipient']) ?></p>
+                        <?php if ($drop['attachment_name'] !== null): ?>
+                            <p class="attachment-badge"><?= e($drop['attachment_name']) ?> · <?= e(attachmentSizeLabel($drop['attachment_size'])) ?></p>
+                        <?php endif; ?>
                         <dl>
                             <dt>Expiration</dt><dd><?= e($drop['expires_at'] ?? 'No expiration') ?></dd>
                             <dt>Created</dt><dd><?= e($drop['created_at']) ?></dd>
@@ -293,6 +332,9 @@ try {
                             <span class="status-pill status-<?= e($drop['status']) ?>"><?= e($drop['status']) ?></span>
                         </div>
                         <p>From @<?= e($drop['sender']) ?></p>
+                        <?php if ($drop['attachment_name'] !== null): ?>
+                            <p class="attachment-badge"><?= e($drop['attachment_name']) ?> · <?= e(attachmentSizeLabel($drop['attachment_size'])) ?></p>
+                        <?php endif; ?>
                         <dl>
                             <dt>Expiration</dt><dd><?= e($drop['expires_at'] ?? 'No expiration') ?></dd>
                             <dt>Created</dt><dd><?= e($drop['created_at']) ?></dd>
