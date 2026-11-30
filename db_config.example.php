@@ -1,0 +1,8 @@
+<?php
+
+return [
+    'host' => 'localhost',
+    'user' => 'your_app_user',
+    'pass' => 'replace_with_a_random_password',
+    'db' => 'deaddrop_db',
+];

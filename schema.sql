@@ -1,40 +1,50 @@
--- DeadDrop Database Schema Design (MySQL / MariaDB)
--- Planned for XAMPP local dev & Raspberry Pi 4 deployment
-
-CREATE DATABASE IF NOT EXISTS deaddrop_db;
+CREATE DATABASE IF NOT EXISTS deaddrop_db CHARACTER SET utf8mb4;
 USE deaddrop_db;
 
--- 1. Users Table (Stores registered users with hashed passwords)
-CREATE TABLE users (
-    user_id INT AUTO_INCREMENT PRIMARY KEY,
-    username VARCHAR(50) NOT NULL UNIQUE,
+CREATE TABLE IF NOT EXISTS users (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(50) UNIQUE NOT NULL,
+    email VARCHAR(100) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
+    failed_attempts INT DEFAULT 0,
+    last_failed_at TIMESTAMP NULL DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- 2. Notes Table (Stores temporary encrypted notes & expiration rules)
-CREATE TABLE notes (
-    note_id INT AUTO_INCREMENT PRIMARY KEY,
-    user_id INT NOT NULL,
-    share_token VARCHAR(64) NOT NULL UNIQUE,
-    title VARCHAR(100) NOT NULL,
+CREATE TABLE IF NOT EXISTS notes (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    sender_id INT UNSIGNED NOT NULL,
+    recipient_id INT UNSIGNED NULL DEFAULT NULL,
+    token_hash CHAR(64) UNIQUE NOT NULL,
+    title VARCHAR(120) NOT NULL,
     content TEXT NOT NULL,
-    burn_after_reading BOOLEAN DEFAULT TRUE,
-    expires_at DATETIME NULL,
-    views_remaining INT DEFAULT 1,
+    views_remaining INT NULL DEFAULT 1,
+    expires_at DATETIME NULL DEFAULT NULL,
+    status ENUM('active', 'burned', 'expired', 'revoked') NOT NULL DEFAULT 'active',
+    redeemed_at DATETIME NULL DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    -- Foreign key: if a user is deleted, their notes automatically delete too
-    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
-);
+    FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- 3. Attachments Table (For Secure File Handling requirement)
-CREATE TABLE attachments (
-    attachment_id INT AUTO_INCREMENT PRIMARY KEY,
-    note_id INT NOT NULL,
-    original_filename VARCHAR(255) NOT NULL,
-    stored_filename VARCHAR(255) NOT NULL,
+CREATE TABLE IF NOT EXISTS attachments (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    note_id INT UNSIGNED NOT NULL,
+    original_name VARCHAR(255) NOT NULL,
+    stored_name VARCHAR(255) NOT NULL,
     mime_type VARCHAR(100) NOT NULL,
-    file_size INT NOT NULL,
-    -- Foreign key: when a note self-destructs/deletes, its attachment row deletes too!
-    FOREIGN KEY (note_id) REFERENCES notes(note_id) ON DELETE CASCADE
-);
+    file_size INT UNSIGNED NOT NULL,
+    FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS access_logs (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    note_id INT UNSIGNED NOT NULL,
+    actor_user_id INT UNSIGNED NULL DEFAULT NULL,
+    event_type VARCHAR(40) NOT NULL,
+    details VARCHAR(255) NOT NULL,
+    ip_address VARCHAR(45) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE,
+    FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
