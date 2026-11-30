@@ -15,6 +15,7 @@ try {
 
     $conn = @new mysqli($dbConfig['host'], $dbUser, $dbConfig['pass'], $dbConfig['db']);
     mysqli_set_charset($conn, 'utf8mb4');
+    define('APP_BASE_URL', rtrim($dbConfig['app_base_url'] ?? 'http://localhost/WEB_PROJECT', '/'));
     unset($dbConfig);
 } catch (Throwable $error) {
     error_log('DeadDrop database connection failed.');

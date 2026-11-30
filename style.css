@@ -19,6 +19,8 @@ body {
     --error-text: #991b1b;
     --success-bg: #ecfdf5;
     --success-text: #166534;
+    --expired-bg: #fef3c7;
+    --expired-text: #78350f;
 
     margin: 0;
     background: var(--background);
@@ -38,6 +40,8 @@ body.dark-theme {
     --error-text: #fecaca;
     --success-bg: #133627;
     --success-text: #bbf7d0;
+    --expired-bg: #422b13;
+    --expired-text: #fde68a;
 }
 
 a {
@@ -46,7 +50,9 @@ a {
 }
 
 button,
-input {
+input,
+textarea,
+select {
     font: inherit;
     min-height: 2.75rem;
     padding: 0.55rem 0.8rem;
@@ -54,7 +60,9 @@ input {
     border-radius: 0.4rem;
 }
 
-input {
+input,
+textarea,
+select {
     width: 100%;
     background: var(--surface);
     color: var(--text);
@@ -171,4 +179,133 @@ ul.alert {
 .alert.success {
     background: var(--success-bg);
     color: var(--success-text);
+}
+
+.dashboard-page {
+    display: grid;
+    gap: 1.75rem;
+}
+
+.dashboard-page h2,
+.drop-card h3 {
+    margin: 0 0 0.75rem;
+    line-height: 1.3;
+}
+
+.drop-form {
+    display: grid;
+    gap: 0.65rem;
+}
+
+.drop-form label,
+.share-box label {
+    display: block;
+    font-weight: 650;
+}
+
+.drop-form textarea {
+    min-height: 8rem;
+    resize: vertical;
+}
+
+.drop-options,
+.drop-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.drop-options label,
+.share-box label {
+    margin-bottom: 0.25rem;
+}
+
+.drop-form button {
+    justify-self: start;
+    margin-top: 0.35rem;
+}
+
+.share-box {
+    border-color: var(--accent);
+}
+
+.share-box input {
+    font-family: ui-monospace, Consolas, monospace;
+}
+
+.share-actions,
+.drop-card-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.65rem;
+}
+
+.share-actions {
+    margin-top: 0.75rem;
+}
+
+#copyStatus:empty {
+    display: none;
+}
+
+.drop-card {
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.65rem;
+    background: var(--surface);
+    overflow-wrap: anywhere;
+}
+
+.drop-card h3 {
+    margin: 0;
+    font-size: 1.15rem;
+}
+
+.drop-card dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.2rem 0.75rem;
+}
+
+.drop-card dt {
+    font-weight: 650;
+}
+
+.drop-card dd {
+    margin: 0;
+}
+
+.status-pill {
+    padding: 0.1rem 0.55rem;
+    border: 1px solid currentColor;
+    border-radius: 1rem;
+    font-weight: 650;
+}
+
+.status-active {
+    background: var(--success-bg);
+    color: var(--success-text);
+}
+
+.status-burned {
+    background: var(--surface);
+    color: var(--text);
+}
+
+.status-expired {
+    background: var(--expired-bg);
+    color: var(--expired-text);
+}
+
+.status-revoked {
+    background: var(--error-bg);
+    color: var(--error-text);
+}
+
+@media (max-width: 40rem) {
+    .drop-options,
+    .drop-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }

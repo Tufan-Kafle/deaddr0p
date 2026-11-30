@@ -5,4 +5,5 @@ return [
     'user' => 'your_app_user',
     'pass' => 'replace_with_a_random_password',
     'db' => 'deaddrop_db',
+    'app_base_url' => 'http://localhost/WEB_PROJECT',
 ];
