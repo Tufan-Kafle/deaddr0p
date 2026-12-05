@@ -5,7 +5,8 @@ ini_set('session.cookie_samesite', 'Lax');
 ini_set('session.use_strict_mode', '1');
 session_start();
 
-try {
+function connectDatabase()
+{
     mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
     $dbConfig = @require 'C:/xampp/deaddrop_private/db_config.php';
     $dbUser = $dbConfig['user'] ?? '';
@@ -15,12 +16,27 @@ try {
 
     $conn = @new mysqli($dbConfig['host'], $dbUser, $dbConfig['pass'], $dbConfig['db']);
     mysqli_set_charset($conn, 'utf8mb4');
-    define('APP_BASE_URL', rtrim($dbConfig['app_base_url'] ?? 'http://localhost/WEB_PROJECT', '/'));
-    unset($dbConfig);
-} catch (Throwable $error) {
-    error_log('DeadDrop database connection failed.');
-    http_response_code(500);
-    exit('Database unavailable.');
+    if (!defined('APP_BASE_URL')) {
+        define('APP_BASE_URL', rtrim($dbConfig['app_base_url'] ?? 'http://localhost/WEB_PROJECT', '/'));
+    }
+    return $conn;
+}
+
+if (($deferDbConnection ?? false) !== true) {
+    try {
+        $conn = connectDatabase();
+    } catch (Throwable $error) {
+        error_log('DeadDrop database connection failed.');
+        http_response_code(500);
+        exit('Database unavailable.');
+    }
+}
+
+function respondJson($status, $payload)
+{
+    http_response_code($status);
+    echo json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
 }
 
 function e($str)

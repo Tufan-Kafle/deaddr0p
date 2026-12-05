@@ -112,7 +112,7 @@ function sweepExpiredDrops($conn)
     $stmt = mysqli_prepare($conn, "
         SELECT a.stored_name FROM attachments a
         INNER JOIN notes n ON a.note_id = n.id
-        WHERE n.status = 'expired'
+        WHERE n.status IN ('expired', 'revoked')
            OR (n.status = 'burned' AND n.redeemed_at <= NOW() - INTERVAL 5 MINUTE)
     ");
     mysqli_stmt_execute($stmt);

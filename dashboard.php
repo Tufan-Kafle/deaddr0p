@@ -2,6 +2,7 @@
 
 require __DIR__ . '/config.php';
 require __DIR__ . '/attachment_helpers.php';
+require __DIR__ . '/dashboard_data.php';
 requireLogin();
 
 $userId = (int) $_SESSION['user_id'];
@@ -17,6 +18,7 @@ $emailLink = '';
 $deliveredTo = null;
 $sentDrops = [];
 $receivedDrops = [];
+$activity = [];
 
 if ($method === 'GET') {
     $createdDrop = $_SESSION['created_drop'] ?? [];
@@ -158,63 +160,12 @@ if ($method === 'GET') {
 }
 
 try {
-    $stmt = mysqli_prepare($conn, '
-        SELECT n.title, n.status, u.username, n.expires_at, n.created_at, a.original_name, a.file_size
-        FROM notes n
-        LEFT JOIN users u ON n.recipient_id = u.id
-        LEFT JOIN attachments a ON a.note_id = n.id
-        WHERE n.sender_id = ?
-        ORDER BY n.created_at DESC, n.id DESC
-    ');
-    mysqli_stmt_bind_param($stmt, 'i', $userId);
-    mysqli_stmt_execute($stmt);
-    $dropTitle = '';
-    $status = '';
-    $recipient = null;
-    $expiresAt = null;
-    $createdAt = '';
-    $attachmentName = null;
-    $attachmentSize = null;
-    mysqli_stmt_bind_result($stmt, $dropTitle, $status, $recipient, $expiresAt, $createdAt, $attachmentName, $attachmentSize);
-    while (mysqli_stmt_fetch($stmt)) {
-        $sentDrops[] = [
-            'title' => $dropTitle, 'status' => $status, 'recipient' => $recipient,
-            'expires_at' => $expiresAt, 'created_at' => $createdAt,
-            'attachment_name' => $attachmentName, 'attachment_size' => $attachmentSize,
-        ];
-    }
-    mysqli_stmt_close($stmt);
-
-    $stmt = mysqli_prepare($conn, '
-        SELECT n.id, n.title, n.status, u.username, n.expires_at, n.created_at, a.original_name, a.file_size
-        FROM notes n
-        INNER JOIN users u ON n.sender_id = u.id
-        LEFT JOIN attachments a ON a.note_id = n.id
-        WHERE n.recipient_id = ?
-        ORDER BY n.created_at DESC, n.id DESC
-    ');
-    mysqli_stmt_bind_param($stmt, 'i', $userId);
-    mysqli_stmt_execute($stmt);
-    $noteId = 0;
-    $dropTitle = '';
-    $status = '';
-    $sender = '';
-    $expiresAt = null;
-    $createdAt = '';
-    $attachmentName = null;
-    $attachmentSize = null;
-    mysqli_stmt_bind_result($stmt, $noteId, $dropTitle, $status, $sender, $expiresAt, $createdAt, $attachmentName, $attachmentSize);
-    while (mysqli_stmt_fetch($stmt)) {
-        $receivedDrops[] = [
-            'id' => $noteId, 'title' => $dropTitle, 'status' => $status, 'sender' => $sender,
-            'expires_at' => $expiresAt, 'created_at' => $createdAt,
-            'attachment_name' => $attachmentName, 'attachment_size' => $attachmentSize,
-        ];
-    }
-    mysqli_stmt_close($stmt);
+    $sentDrops = dashboardDrops($conn, $userId, true);
+    $receivedDrops = dashboardDrops($conn, $userId, false);
+    $activity = dashboardActivity($conn, $userId);
 } catch (mysqli_sql_exception $error) {
     error_log('DeadDrop dashboard query failed.');
-    $errors[] = 'Some drops could not be loaded.';
+    $errors[] = 'Some dashboard data could not be loaded.';
 }
 ?>
 <!doctype html>
@@ -238,7 +189,7 @@ try {
             </form>
         </div>
     </header>
-    <main class="page dashboard-page">
+    <main class="page dashboard-page" id="liveDashboard" data-csrf-token="<?= e(csrfToken()) ?>">
         <?php if ($shareUrl !== null): ?>
             <section class="card share-box" aria-labelledby="share-heading">
                 <h2 id="share-heading">Share your drop</h2>
@@ -295,18 +246,20 @@ try {
         </section>
 
         <section aria-labelledby="sent-heading">
-            <h2 id="sent-heading">Sent drops</h2>
-            <?php if (!$sentDrops): ?>
-                <p>No sent drops yet.</p>
-            <?php endif; ?>
-            <div class="drop-grid">
+            <div class="section-heading">
+                <h2 id="sent-heading">Sent drops</h2>
+                <span class="live-status" id="liveStatus" role="status">Connecting to live updates…</span>
+            </div>
+            <p id="revokeNotice" role="status"></p>
+            <p id="sentEmpty"<?= $sentDrops ? ' hidden' : '' ?>>No sent drops yet.</p>
+            <div class="drop-grid" id="sentDrops">
                 <?php foreach ($sentDrops as $drop): ?>
-                    <article class="drop-card">
+                    <article class="drop-card" data-note-id="<?= e($drop['id']) ?>" data-status="<?= e($drop['status']) ?>">
                         <div class="drop-card-heading">
                             <h3><?= e($drop['title']) ?></h3>
                             <span class="status-pill status-<?= e($drop['status']) ?>"><?= e($drop['status']) ?></span>
                         </div>
-                        <p><?= e($drop['recipient'] === null ? 'Share Link' : 'Inbox: @' . $drop['recipient']) ?></p>
+                        <p><?= e($drop['recipient_username'] === null ? 'Share Link' : 'Inbox: @' . $drop['recipient_username']) ?></p>
                         <?php if ($drop['attachment_name'] !== null): ?>
                             <p class="attachment-badge"><?= e($drop['attachment_name']) ?> · <?= e(attachmentSizeLabel($drop['attachment_size'])) ?></p>
                         <?php endif; ?>
@@ -314,6 +267,11 @@ try {
                             <dt>Expiration</dt><dd><?= e($drop['expires_at'] ?? 'No expiration') ?></dd>
                             <dt>Created</dt><dd><?= e($drop['created_at']) ?></dd>
                         </dl>
+                        <?php if ($drop['status'] === 'burned' && $drop['redeemed_at'] !== null): ?>
+                            <p class="burn-receipt">Burned at <?= e($drop['redeemed_at']) ?></p>
+                        <?php elseif ($drop['status'] === 'active'): ?>
+                            <button type="button" class="btn-revoke" data-note-id="<?= e($drop['id']) ?>">Revoke</button>
+                        <?php endif; ?>
                     </article>
                 <?php endforeach; ?>
             </div>
@@ -321,17 +279,15 @@ try {
 
         <section aria-labelledby="inbox-heading">
             <h2 id="inbox-heading">Received inbox</h2>
-            <?php if (!$receivedDrops): ?>
-                <p>No inbox drops yet.</p>
-            <?php endif; ?>
-            <div class="drop-grid">
+            <p id="receivedEmpty"<?= $receivedDrops ? ' hidden' : '' ?>>No inbox drops yet.</p>
+            <div class="drop-grid" id="receivedDrops">
                 <?php foreach ($receivedDrops as $drop): ?>
-                    <article class="drop-card">
+                    <article class="drop-card" data-note-id="<?= e($drop['id']) ?>" data-status="<?= e($drop['status']) ?>">
                         <div class="drop-card-heading">
                             <h3><?= e($drop['title']) ?></h3>
                             <span class="status-pill status-<?= e($drop['status']) ?>"><?= e($drop['status']) ?></span>
                         </div>
-                        <p>From @<?= e($drop['sender']) ?></p>
+                        <p>From @<?= e($drop['sender_username']) ?></p>
                         <?php if ($drop['attachment_name'] !== null): ?>
                             <p class="attachment-badge"><?= e($drop['attachment_name']) ?> · <?= e(attachmentSizeLabel($drop['attachment_size'])) ?></p>
                         <?php endif; ?>
@@ -340,11 +296,28 @@ try {
                             <dt>Created</dt><dd><?= e($drop['created_at']) ?></dd>
                         </dl>
                         <?php if ($drop['status'] === 'active'): ?>
-                            <a href="view.php?id=<?= e($drop['id']) ?>">Open Drop</a>
+                            <a class="open-drop" href="view.php?id=<?= e($drop['id']) ?>">Open Drop</a>
+                        <?php elseif ($drop['status'] === 'burned' && $drop['redeemed_at'] !== null): ?>
+                            <p class="burn-receipt">Burned at <?= e($drop['redeemed_at']) ?></p>
                         <?php endif; ?>
                     </article>
                 <?php endforeach; ?>
             </div>
+        </section>
+
+        <section aria-labelledby="activity-heading">
+            <h2 id="activity-heading">Recent activity</h2>
+            <p id="activityEmpty"<?= $activity ? ' hidden' : '' ?>>No activity yet.</p>
+            <ol class="activity-list" id="activityList">
+                <?php foreach ($activity as $event): ?>
+                    <li class="activity-row">
+                        <span class="event-badge event-<?= e(strtolower($event['event_type'])) ?>"><?= e($event['event_type']) ?></span>
+                        <strong><?= e($event['note_title']) ?></strong>
+                        <span><?= e($event['actor_username'] === 'Link Recipient' ? 'Link Recipient' : '@' . $event['actor_username']) ?></span>
+                        <time datetime="<?= e(str_replace(' ', 'T', $event['created_at'])) ?>"><?= e($event['created_at']) ?></time>
+                    </li>
+                <?php endforeach; ?>
+            </ol>
         </section>
     </main>
 </body>
