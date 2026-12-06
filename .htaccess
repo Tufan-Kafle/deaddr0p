@@ -1,4 +1,13 @@
 <IfModule php_module>
     php_flag display_errors Off
     php_flag display_startup_errors Off
+    php_value upload_max_filesize 3M
+    php_value post_max_size 4M
 </IfModule>
+
+RewriteEngine On
+RewriteRule (^|/)\.git(?:/|$) - [F,NC]
+
+<FilesMatch "(?i)^(?:schema\.sql|\.gitignore|db_config\.example\.php)$">
+    Require all denied
+</FilesMatch>

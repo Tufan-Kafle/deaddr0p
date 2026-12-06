@@ -21,8 +21,12 @@ $receivedDrops = [];
 $activity = [];
 
 if ($method === 'GET') {
-    $createdDrop = $_SESSION['created_drop'] ?? [];
-    unset($_SESSION['created_drop']);
+    $createdId = filter_var($_GET['created'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $createdDrop = [];
+    if ($createdId !== false) {
+        $createdDrop = $_SESSION['created_drops'][$createdId] ?? [];
+        unset($_SESSION['created_drops'][$createdId]);
+    }
     if (isset($createdDrop['token'])) {
         $shareUrl = APP_BASE_URL . '/view.php?token=' . $createdDrop['token'];
         $emailLink = 'mailto:?subject=' . rawurlencode('A DeadDrop for you')
@@ -135,10 +139,11 @@ if ($method === 'GET') {
                     logDropEvent($conn, $noteId, $userId, 'CREATED', $details);
                     mysqli_commit($conn);
 
-                    $_SESSION['created_drop'] = $recipientId === null
+                    $_SESSION['created_drops'][$noteId] = $recipientId === null
                         ? ['token' => $rawToken]
                         : ['recipient' => $resolvedUsername];
-                    header('Location: dashboard.php', true, 303);
+                    $_SESSION['created_drops'] = array_slice($_SESSION['created_drops'], -5, null, true);
+                    header('Location: dashboard.php?created=' . $noteId, true, 303);
                     exit;
                 }
             } catch (RuntimeException $error) {
