@@ -2,7 +2,6 @@
 
 $deferDbConnection = true;
 require __DIR__ . '/config.php';
-require __DIR__ . '/attachment_helpers.php';
 require __DIR__ . '/dashboard_data.php';
 
 header('Content-Type: application/json; charset=utf-8');

@@ -198,9 +198,9 @@ try {
         <?php if ($shareUrl !== null): ?>
             <section class="card share-box" aria-labelledby="share-heading">
                 <h2 id="share-heading">Share your drop</h2>
-                <p>This link is shown once because DeadDrop stores only its hash.</p>
+                <p id="share-help">This link is shown once because DeadDrop stores only its hash.</p>
                 <label for="shareUrl">Share link</label>
-                <input id="shareUrl" type="url" value="<?= e($shareUrl) ?>" readonly>
+                <textarea id="shareUrl" rows="2" wrap="soft" aria-describedby="share-help" readonly><?= e($shareUrl) ?></textarea>
                 <div class="share-actions">
                     <button type="button" id="copyLink">Copy Link</button>
                     <a href="<?= e($emailLink) ?>">Email Link</a>
@@ -256,7 +256,7 @@ try {
                 <span class="live-status" id="liveStatus" role="status">Connecting to live updates…</span>
             </div>
             <p id="revokeNotice" role="status"></p>
-            <p id="sentEmpty"<?= $sentDrops ? ' hidden' : '' ?>>No sent drops yet.</p>
+            <p class="empty-state" id="sentEmpty"<?= $sentDrops ? ' hidden' : '' ?>>No sent drops yet.</p>
             <div class="drop-grid" id="sentDrops">
                 <?php foreach ($sentDrops as $drop): ?>
                     <article class="drop-card" data-note-id="<?= e($drop['id']) ?>" data-status="<?= e($drop['status']) ?>">
@@ -284,7 +284,7 @@ try {
 
         <section aria-labelledby="inbox-heading">
             <h2 id="inbox-heading">Received inbox</h2>
-            <p id="receivedEmpty"<?= $receivedDrops ? ' hidden' : '' ?>>No inbox drops yet.</p>
+            <p class="empty-state" id="receivedEmpty"<?= $receivedDrops ? ' hidden' : '' ?>>No inbox drops yet.</p>
             <div class="drop-grid" id="receivedDrops">
                 <?php foreach ($receivedDrops as $drop): ?>
                     <article class="drop-card" data-note-id="<?= e($drop['id']) ?>" data-status="<?= e($drop['status']) ?>">
@@ -312,7 +312,7 @@ try {
 
         <section aria-labelledby="activity-heading">
             <h2 id="activity-heading">Recent activity</h2>
-            <p id="activityEmpty"<?= $activity ? ' hidden' : '' ?>>No activity yet.</p>
+            <p class="empty-state" id="activityEmpty"<?= $activity ? ' hidden' : '' ?>>No activity yet.</p>
             <ol class="activity-list" id="activityList">
                 <?php foreach ($activity as $event): ?>
                     <li class="activity-row">

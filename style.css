@@ -82,13 +82,8 @@ button.secondary {
 }
 
 :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 3px solid var(--accent);
     outline-offset: 3px;
-}
-
-code,
-pre {
-    font-family: ui-monospace, Consolas, monospace;
 }
 
 .site-header,
@@ -104,6 +99,11 @@ pre {
     padding: 0.85rem clamp(1rem, 4vw, 2.5rem);
     border-bottom: 1px solid var(--border);
     background: var(--surface);
+}
+
+.header-actions > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .brand {
@@ -127,6 +127,7 @@ pre {
     border: 1px solid var(--border);
     border-radius: 0.65rem;
     background: var(--surface);
+    overflow-wrap: anywhere;
 }
 
 h1 {
@@ -183,17 +184,18 @@ ul.alert {
 
 .dashboard-page {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.75rem;
 }
 
-.dashboard-page h2,
-.drop-card h3 {
+.dashboard-page h2 {
     margin: 0 0 0.75rem;
     line-height: 1.3;
 }
 
 .drop-form {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.65rem;
 }
 
@@ -220,6 +222,15 @@ ul.alert {
     margin-bottom: 0.25rem;
 }
 
+.drop-form small {
+    display: block;
+    font-size: 1rem;
+}
+
+.drop-options small {
+    margin-top: 0.25rem;
+}
+
 .drop-form button {
     justify-self: start;
     margin-top: 0.35rem;
@@ -229,24 +240,33 @@ ul.alert {
     border-color: var(--accent);
 }
 
-.share-box input {
+.share-box textarea {
     font-family: ui-monospace, Consolas, monospace;
+    background: var(--background);
+    field-sizing: content;
+    min-height: 4.25rem;
+    overflow-wrap: anywhere;
+    resize: none;
 }
 
-.share-actions,
-.drop-card-heading {
+.share-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0.65rem;
-}
-
-.share-actions {
     margin-top: 0.75rem;
 }
 
 #copyStatus:empty {
-    display: none;
+    margin: 0;
+}
+
+.empty-state {
+    margin: 0;
+    padding: 0.85rem 1rem;
+    border: 1px dashed var(--border);
+    border-radius: 0.5rem;
+    background: var(--surface);
 }
 
 .drop-card {
@@ -257,14 +277,22 @@ ul.alert {
     overflow-wrap: anywhere;
 }
 
+.drop-card-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.65rem;
+}
+
 .drop-card h3 {
     margin: 0;
     font-size: 1.15rem;
+    line-height: 1.3;
 }
 
 .drop-card dl {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 0.2rem 0.75rem;
 }
 
@@ -281,6 +309,7 @@ ul.alert {
     border: 1px solid currentColor;
     border-radius: 1rem;
     font-weight: 650;
+    white-space: nowrap;
 }
 
 .status-active {
@@ -288,9 +317,10 @@ ul.alert {
     color: var(--success-text);
 }
 
-.status-burned {
-    background: var(--surface);
-    color: var(--text);
+.status-burned,
+.burn-receipt {
+    background: var(--background);
+    color: var(--accent);
 }
 
 .status-expired {
@@ -307,6 +337,12 @@ ul.alert {
     .drop-options,
     .drop-grid {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    @supports not (field-sizing: content) {
+        .share-box textarea {
+            min-height: 8.75rem;
+        }
     }
 }
 
@@ -326,7 +362,6 @@ ul.alert {
     border: 1px solid var(--border);
     border-radius: 0.5rem;
     background: var(--background);
-    overflow-wrap: anywhere;
 }
 
 .attachment-badge {
@@ -370,7 +405,6 @@ ul.alert {
     border-radius: 1rem;
     padding: 0.15rem 0.6rem;
     background: var(--surface);
-    font-size: 0.875rem;
 }
 
 #revokeNotice:empty {
@@ -390,6 +424,10 @@ ul.alert {
 }
 
 .burn-receipt {
+    margin: 0.75rem 0 0;
+    padding: 0.55rem 0.75rem;
+    border-inline-start: 4px solid currentColor;
+    border-radius: 0.25rem;
     font-weight: 650;
 }
 
@@ -400,8 +438,8 @@ ul.alert {
 }
 
 .activity-row {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 8.5rem minmax(0, 1fr) minmax(0, 14rem) max-content;
     align-items: baseline;
     gap: 0.3rem 0.8rem;
     padding: 0.75rem 0;
@@ -410,6 +448,7 @@ ul.alert {
 }
 
 .event-badge {
+    justify-self: start;
     font-weight: 650;
 }
 
@@ -426,18 +465,38 @@ ul.alert {
     border-color: currentColor;
 }
 
+@media (max-width: 48rem) {
+    .activity-row {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .activity-row > :not(.event-badge) {
+        grid-column: 2;
+    }
+}
+
+@media (max-width: 32rem) {
+    .activity-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .activity-row > :not(.event-badge) {
+        grid-column: 1;
+    }
+}
+
 .drop-updated {
     animation: drop-update 1.2s ease-out;
 }
 
 @keyframes drop-update {
-    from { box-shadow: 0 0 0 3px var(--accent); }
+    0%, 45% { box-shadow: 0 0 0 4px var(--accent); }
     to { box-shadow: 0 0 0 0 transparent; }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .drop-updated {
         animation: none;
-        outline: 2px solid var(--accent);
+        outline: 4px solid var(--accent);
     }
 }
